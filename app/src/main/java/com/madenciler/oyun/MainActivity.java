@@ -1,7 +1,11 @@
 package com.madenciler.oyun;
 
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -9,6 +13,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -41,7 +46,19 @@ public class MainActivity extends AppCompatActivity {
     private static final long POLL_INTERVAL_MS = 850;
 
     // Paneller
-    private View panelHome, panelLobby, panelGame, panelGameOver;
+    private View rootContainer, panelHome, panelLobby, panelGame, panelGameOver;
+    private CaveCardView caveCardView;
+    private ParticleOverlayView particleOverlay;
+    private AnimatorSet torchPulseAnim;
+
+    // 5 magara icin ozel arka plan renkleri
+    private static final int[] CAVE_BG_COLORS = new int[]{
+            Color.parseColor("#13172B"), // 1. Kristal Gecit
+            Color.parseColor("#102620"), // 2. Zumrut Ormani
+            Color.parseColor("#2B1418"), // 3. Alev Tuneli
+            Color.parseColor("#1E1233"), // 4. Hayalet Mahzeni
+            Color.parseColor("#2B1E0E")  // 5. Ejderha Hazinesi
+    };
 
     // Giris
     private TextView tvFirebaseStatus, tvHomeStatus;
@@ -59,7 +76,7 @@ public class MainActivity extends AppCompatActivity {
     // Oyun
     private TextView tvCaveTitle, tvFloorStats, tvActiveTraps, tvReactionBanner;
     private LinearLayout cardStage, layoutDecisionButtons, layoutCheerPanel, layoutPlayersList;
-    private TextView tvCardEmoji, tvHeadline, tvSubline, tvHistoryStrip, tvActionHint, tvMyVaultBanner;
+    private TextView tvHeadline, tvSubline, tvHistoryStrip, tvActionHint, tvMyVaultBanner;
     private Button btnDrawCard, btnContinue, btnReturn, btnNextRound, btnHostForce;
 
     // Podyum
@@ -114,10 +131,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void bindViews() {
+        rootContainer = findViewById(R.id.rootContainer);
         panelHome = findViewById(R.id.panelHome);
         panelLobby = findViewById(R.id.panelLobby);
         panelGame = findViewById(R.id.panelGame);
         panelGameOver = findViewById(R.id.panelGameOver);
+        caveCardView = findViewById(R.id.caveCardView);
+        particleOverlay = findViewById(R.id.particleOverlay);
 
         tvFirebaseStatus = findViewById(R.id.tvFirebaseStatus);
         tvHomeStatus = findViewById(R.id.tvHomeStatus);
@@ -141,7 +161,6 @@ public class MainActivity extends AppCompatActivity {
         layoutDecisionButtons = findViewById(R.id.layoutDecisionButtons);
         layoutCheerPanel = findViewById(R.id.layoutCheerPanel);
         layoutPlayersList = findViewById(R.id.layoutPlayersList);
-        tvCardEmoji = findViewById(R.id.tvCardEmoji);
         tvHeadline = findViewById(R.id.tvHeadline);
         tvSubline = findViewById(R.id.tvSubline);
         tvHistoryStrip = findViewById(R.id.tvHistoryStrip);
@@ -708,13 +727,70 @@ public class MainActivity extends AppCompatActivity {
 
         if ("GAME_OVER".equals(s.phase)) {
             sounds.playVictory();
+            particleOverlay.burstConfetti();
         } else if ("ROUND_END".equals(s.phase) && s.collapsed) {
             sounds.playCollapse();
+            particleOverlay.burstCollapse();
+            animateCardShake();
         } else if ("DECISION".equals(s.phase) && s.lastCard != null) {
-            if ("GEM".equals(s.lastCard.type)) sounds.playGem();
-            else if ("CHEST".equals(s.lastCard.type)) sounds.playChest();
-            else if ("TRAP".equals(s.lastCard.type)) sounds.playTrapWarning();
+            if ("GEM".equals(s.lastCard.type)) {
+                sounds.playGem();
+                animateCardPop();
+                int inCount = Math.max(1, s.getInCavePlayers().size());
+                int share = GameEngine.calculateCleanShare(s.lastCard.value, inCount);
+                particleOverlay.burstGems("+" + share + " \uD83D\uDC8E");
+            } else if ("CHEST".equals(s.lastCard.type)) {
+                sounds.playChest();
+                animateCardPop();
+                particleOverlay.burstGems("\uD83D\uDC51 " + s.lastCard.value);
+            } else if ("TRAP".equals(s.lastCard.type)) {
+                sounds.playTrapWarning();
+                animateCardShake();
+            }
+        } else if ("REVEAL".equals(s.phase)) {
+            animateCardPop();
+            particleOverlay.burstGems(null);
         }
+    }
+
+    private void animateCardPop() {
+        cardStage.setScaleX(0.76f);
+        cardStage.setScaleY(0.76f);
+        ObjectAnimator sx = ObjectAnimator.ofFloat(cardStage, "scaleX", 0.76f, 1.0f);
+        ObjectAnimator sy = ObjectAnimator.ofFloat(cardStage, "scaleY", 0.76f, 1.0f);
+        AnimatorSet set = new AnimatorSet();
+        set.playTogether(sx, sy);
+        set.setDuration(380);
+        set.setInterpolator(new OvershootInterpolator(1.6f));
+        set.start();
+    }
+
+    private void animateCardShake() {
+        ObjectAnimator shake = ObjectAnimator.ofFloat(
+                cardStage, "translationX", 0f, -20f, 20f, -15f, 15f, -8f, 8f, 0f);
+        shake.setDuration(440);
+        shake.start();
+    }
+
+    private void startTorchPulse() {
+        if (torchPulseAnim != null && torchPulseAnim.isRunning()) return;
+        ObjectAnimator sx = ObjectAnimator.ofFloat(btnDrawCard, "scaleX", 1.0f, 1.04f, 1.0f);
+        ObjectAnimator sy = ObjectAnimator.ofFloat(btnDrawCard, "scaleY", 1.0f, 1.06f, 1.0f);
+        sx.setRepeatCount(ValueAnimator.INFINITE);
+        sy.setRepeatCount(ValueAnimator.INFINITE);
+        torchPulseAnim = new AnimatorSet();
+        torchPulseAnim.playTogether(sx, sy);
+        torchPulseAnim.setDuration(900);
+        torchPulseAnim.start();
+    }
+
+    private void stopTorchPulse() {
+        if (torchPulseAnim != null) {
+            torchPulseAnim.cancel();
+            torchPulseAnim = null;
+        }
+        btnDrawCard.setScaleX(1f);
+        btnDrawCard.setScaleY(1f);
     }
 
     private void renderLobby(RoomSnapshot snap) {
@@ -754,8 +830,9 @@ public class MainActivity extends AppCompatActivity {
         RoomState s = snap.state;
         Player me = s.players.get(myPlayerId);
 
-        // Ust bar
+        // Ust bar ve magara arka plan temasi
         int caveIdx = Math.max(0, Math.min(s.round - 1, GameModels.CAVE_NAMES.length - 1));
+        rootContainer.setBackgroundColor(CAVE_BG_COLORS[caveIdx]);
         tvCaveTitle.setText(GameModels.CAVE_NAMES[caveIdx] + "  (" + s.round + "/" + GameEngine.TOTAL_ROUNDS + ")");
 
         StringBuilder floorTxt = new StringBuilder("\uD83D\uDC8E Yer: " + s.floorGems);
@@ -777,35 +854,38 @@ public class MainActivity extends AppCompatActivity {
         }
         btnHostForce.setVisibility(isHost ? View.VISIBLE : View.GONE);
 
-        // Tezahurat banneri (son 3.5 sn icinde geldiyse goster)
+        // Tezahurat banneri (son 3.5 sn icinde geldiyse goster + ucan emojiler)
         if (snap.latestReaction != null && snap.latestReaction.ts > lastReactionTs) {
             lastReactionTs = snap.latestReaction.ts;
             lastReactionShownAt = System.currentTimeMillis();
             tvReactionBanner.setText(snap.latestReaction.senderAvatar + " " + snap.latestReaction.senderName
                     + ":  " + snap.latestReaction.emoji + " " + snap.latestReaction.text);
             tvReactionBanner.setVisibility(View.VISIBLE);
+            particleOverlay.floatReactionEmoji(snap.latestReaction.emoji);
         } else if (System.currentTimeMillis() - lastReactionShownAt > 3500) {
             tvReactionBanner.setVisibility(View.GONE);
         }
 
-        // Orta Kart Sahnesi
+        // Orta Kart Sahnesi (Ozel cizilmis cizgi film karti)
         if (s.collapsed) {
             cardStage.setBackgroundResource(R.drawable.bg_card_danger);
-            tvCardEmoji.setText("\uD83D\uDCA3");
+            caveCardView.setCardVisual(CaveCardView.MODE_COLLAPSE, "\uD83D\uDCA3", "");
         } else if ("WAIT_DRAW".equals(s.phase)) {
             cardStage.setBackgroundResource(R.drawable.bg_card_dark);
-            tvCardEmoji.setText("\uD83D\uDD26");
-        } else if ("REVEAL".equals(s.phase)) {
+            caveCardView.setCardVisual(CaveCardView.MODE_TORCH, "\uD83D\uDD26", "");
+        } else if ("REVEAL".equals(s.phase) || ("ROUND_END".equals(s.phase) && !s.collapsed)) {
             cardStage.setBackgroundResource(R.drawable.bg_card_gold);
-            tvCardEmoji.setText("\u26FA");
+            caveCardView.setCardVisual(CaveCardView.MODE_CAMP, "\u26FA", "");
         } else if (s.lastCard != null) {
-            tvCardEmoji.setText(s.lastCard.emoji);
             if ("TRAP".equals(s.lastCard.type)) {
                 cardStage.setBackgroundResource(R.drawable.bg_card_danger);
+                caveCardView.setCardVisual(CaveCardView.MODE_TRAP, s.lastCard.emoji, "");
             } else if ("CHEST".equals(s.lastCard.type)) {
                 cardStage.setBackgroundResource(R.drawable.bg_card_gold);
+                caveCardView.setCardVisual(CaveCardView.MODE_CHEST, s.lastCard.emoji, s.lastCard.value + " \uD83D\uDC8E");
             } else {
                 cardStage.setBackgroundResource(R.drawable.bg_card_dark);
+                caveCardView.setCardVisual(CaveCardView.MODE_GEM, s.lastCard.emoji, "+" + s.lastCard.value);
             }
         }
         tvHeadline.setText(s.headline);
@@ -839,15 +919,22 @@ public class MainActivity extends AppCompatActivity {
             if (myPlayerId.equals(s.torchLeaderId)) {
                 btnDrawCard.setVisibility(View.VISIBLE);
                 btnDrawCard.setEnabled(true);
-            } else if (!amInCave) {
-                layoutCheerPanel.setVisibility(View.VISIBLE);
+                startTorchPulse();
             } else {
-                Player leader = s.players.get(s.torchLeaderId);
-                String name = leader != null ? (leader.avatar + " " + leader.name) : "Lider";
-                tvActionHint.setVisibility(View.VISIBLE);
-                tvActionHint.setText("\uD83D\uDD26 Meşale sırası " + name + " oyuncusunda...");
+                stopTorchPulse();
+                if (!amInCave) {
+                    layoutCheerPanel.setVisibility(View.VISIBLE);
+                } else {
+                    Player leader = s.players.get(s.torchLeaderId);
+                    String name = leader != null ? (leader.avatar + " " + leader.name) : "Lider";
+                    tvActionHint.setVisibility(View.VISIBLE);
+                    tvActionHint.setText("\uD83D\uDD26 Meşale sırası " + name + " oyuncusunda...");
+                }
             }
-        } else if ("DECISION".equals(s.phase)) {
+        } else {
+            stopTorchPulse();
+        }
+        if ("DECISION".equals(s.phase)) {
             if (!amInCave) {
                 layoutCheerPanel.setVisibility(View.VISIBLE);
             } else {
@@ -1008,6 +1095,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showPanel(String name) {
+        if (!"GAME".equals(name)) {
+            rootContainer.setBackgroundColor(ContextCompat.getColor(this, R.color.bg_deep));
+            stopTorchPulse();
+        }
         panelHome.setVisibility("HOME".equals(name) ? View.VISIBLE : View.GONE);
         panelLobby.setVisibility("LOBBY".equals(name) ? View.VISIBLE : View.GONE);
         panelGame.setVisibility("GAME".equals(name) ? View.VISIBLE : View.GONE);

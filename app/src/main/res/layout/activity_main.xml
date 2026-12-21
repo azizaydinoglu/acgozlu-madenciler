@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_deep"
@@ -490,12 +491,10 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                    <TextView
-                        android:id="@+id/tvCardEmoji"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="🔦"
-                        android:textSize="76sp" />
+                    <com.madenciler.oyun.CaveCardView
+                        android:id="@+id/caveCardView"
+                        android:layout_width="210dp"
+                        android:layout_height="155dp" />
 
                     <TextView
                         android:id="@+id/tvHeadline"
@@ -789,5 +788,13 @@
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- ==================== 5. PARCACIK & KONFETI KATMANI ==================== -->
+    <com.madenciler.oyun.ParticleOverlayView
+        android:id="@+id/particleOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="false"
+        android:focusable="false" />
 
 </FrameLayout>
