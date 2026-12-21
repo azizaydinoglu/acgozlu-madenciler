@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AcgozluMadenciler" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">@color/accent_gold</item>
+        <item name="colorPrimaryDark">@color/bg_deep</item>
+        <item name="colorAccent">@color/accent_gem</item>
+        <item name="android:windowBackground">@color/bg_deep</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>
